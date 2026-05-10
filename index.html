@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Image Classifier</title>
+  <style>
+    body {
+      font-family: Inter, system-ui, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 32px;
+      box-sizing: border-box;
+    }
+
+    .card {
+      width: min(100%, 520px);
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid rgba(148, 163, 184, 0.12);
+      border-radius: 24px;
+      padding: 32px;
+    }
+
+    h1 { margin: 0 0 8px; font-size: 2rem; }
+    p  { margin: 0 0 24px; color: #94a3b8; line-height: 1.6; }
+
+    .file-label {
+      display: block;
+      margin-bottom: 16px;
+      font-size: 0.9rem;
+      color: #94a3b8;
+    }
+
+    input[type="file"] {
+      display: block;
+      width: 100%;
+      margin-top: 6px;
+      color: #e2e8f0;
+    }
+
+    #preview {
+      display: none;
+      width: 100%;
+      border-radius: 14px;
+      margin: 16px 0;
+      border: 1px solid rgba(148, 163, 184, 0.15);
+    }
+
+    button {
+      width: 100%;
+      background: #2563eb;
+      color: white;
+      border: none;
+      padding: 14px;
+      border-radius: 14px;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    #error {
+      display: none;
+      margin-top: 16px;
+      padding: 12px 14px;
+      background: rgba(248, 113, 113, 0.12);
+      color: #fee2e2;
+      border-radius: 12px;
+      font-size: 0.9rem;
+    }
+
+    #results {
+      display: none;
+      margin-top: 24px;
+      padding: 18px;
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid rgba(148, 163, 184, 0.12);
+      border-radius: 18px;
+    }
+
+    #results h2 { margin: 0 0 12px; font-size: 1.1rem; }
+
+    .prediction-item {
+      display: flex;
+      justify-content: space-between;
+      padding: 10px 0;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+      font-size: 0.95rem;
+    }
+
+    .prediction-item:last-child { border-bottom: none; }
+
+    .prediction-label { font-weight: 500; }
+
+    .prediction-score { color: #38bdf8; }
+  </style>
+</head>
+<body>
+
+  <div class="card">
+    <h1>AI Image Classifier</h1>
+    <p>Upload any image and the AI will tell you what's in it.</p>
+
+    <label class="file-label">
+      Select an image
+      <input type="file" id="fileInput" accept="image/*" onchange="showPreview(this)" />
+    </label>
+
+    <img id="preview" alt="Selected image preview" />
+
+    <button id="classifyBtn" onclick="classify()">Classify Image</button>
+
+    <div id="error"></div>
+
+    <div id="results">
+      <h2>Top predictions</h2>
+      <div id="predictionsList"></div>
+    </div>
+  </div>
+
+  <script>
+    function showPreview(input) {
+      const preview = document.getElementById('preview');
+
+      document.getElementById('results').style.display = 'none';
+      document.getElementById('error').style.display   = 'none';
+
+      if (input.files && input.files[0]) {
+        preview.src     = URL.createObjectURL(input.files[0]);
+        preview.style.display = 'block';
+      } else {
+        preview.style.display = 'none';
+      }
+    }
+
+    async function classify() {
+      const fileInput = document.getElementById('fileInput');
+      const btn       = document.getElementById('classifyBtn');
+      const errorBox  = document.getElementById('error');
+      const resultsBox = document.getElementById('results');
+
+      errorBox.style.display   = 'none';
+      resultsBox.style.display = 'none';
+
+      if (!fileInput.files || !fileInput.files[0]) {
+        showError('Please select an image first.');
+        return;
+      }
+
+      const formData = new FormData();
+      formData.append('file', fileInput.files[0]);
+
+      btn.disabled    = true;
+      btn.textContent = 'Classifying...';
+
+      try {
+        const response = await fetch('http://localhost:8000/api/classify', {
+          method: 'POST',
+          body: formData,
+        });
+
+        if (!response.ok) {
+          const err = await response.json();
+          throw new Error(err.detail || 'Classification failed.');
+        }
+
+        const data = await response.json();
+        showResults(data.predictions);
+
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        btn.disabled    = false;
+        btn.textContent = 'Classify Image';
+      }
+    }
+
+
+    function showResults(predictions) {
+      const list = document.getElementById('predictionsList');
+
+      list.innerHTML = predictions.map(item => `
+        <div class="prediction-item">
+          <span class="prediction-label">${item.label.replace(/_/g, ' ')}</span>
+          <span class="prediction-score">${item.score.toFixed(2)}%</span>
+        </div>
+      `).join('');
+
+      document.getElementById('results').style.display = 'block';
+    }
+
+
+    function showError(message) {
+      const errorBox      = document.getElementById('error');
+      errorBox.textContent = message;
+      errorBox.style.display = 'block';
+    }
+  </script>
+
+</body>
+</html>
